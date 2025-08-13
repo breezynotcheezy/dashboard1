@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Upload, Github, Shield, AlertTriangle, CheckCircle, Scan, Activity, TrendingUp, Clock, Search, Settings, Home, BarChart3, FileText, User, ChevronRight, Download, Key, Lock, Eye, RefreshCw, Plus, ArrowRight, Zap, Target, Database, Globe, Server, Play, Pause, RotateCcw, Bell, HelpCircle, GitBranch, Code, Cpu, Timer, TestTube, Workflow, CloudLightning, Users, Calendar, Layers, Bot, ExternalLink, X, Send, MessageCircle, Minimize2, Maximize2 } from 'lucide-react'
+import { GitHubIntegration } from '@/components/GitHubIntegration'
 
 export default function QHavenDashboard() {
   const [activeTab, setActiveTab] = useState('dashboard')
@@ -213,6 +214,7 @@ export default function QHavenDashboard() {
     { id: 'automation', label: 'Autopilot', icon: Bot },
     { id: 'compliance', label: 'Reports', icon: FileText },
     { id: 'simulation', label: 'Testing', icon: TestTube },
+    { id: 'github', label: 'GitHub', icon: Github },
   ]
 
   // Enhanced data with all functionalities
@@ -280,14 +282,15 @@ export default function QHavenDashboard() {
   const renderDashboard = () => (
     <div className="max-w-6xl mx-auto space-y-8">
       {/* Clean Welcome Section */}
-      <div className="text-center py-6">
-        <h1 className="text-3xl font-bold text-white/95 mb-2">
-          Security Overview
-        </h1>
-        <p className="text-white/60 text-lg">
-          Your quantum-ready cryptographic infrastructure at a glance
-        </p>
-      </div>
+      <div className="flex items-center py-6">
+  <h1 className="text-3xl font-bold text-white/95 mb-0 mr-3 tracking-tight">pqc dashboard</h1>
+  <span className="relative group">
+    <HelpCircle className="h-6 w-6 text-white/60 hover:text-cyan-400 transition-colors cursor-pointer" />
+    <span className="absolute left-8 top-1/2 -translate-y-1/2 bg-black/90 text-white text-xs rounded px-3 py-2 shadow-lg opacity-0 group-hover:opacity-100 transition-opacity z-10 whitespace-nowrap">
+      Welcome to your PQC Dashboard!<br/>View quantum migration progress, run crypto discovery, and access compliance tools.<br/>Need help? Click any <HelpCircle className='inline h-4 w-4 text-cyan-400' /> icon for tips.
+    </span>
+  </span>
+</div>
 
       {/* Key Metrics Dashboard */}
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-4 mb-8">
@@ -432,7 +435,7 @@ export default function QHavenDashboard() {
             <div>
               <h4 className="text-white/80 font-medium mb-2">Next Milestone</h4>
               <p className="text-white/70 text-sm">{nsaTimeline.nextMilestone}</p>
-              <Button variant="outline" size="sm" className="mt-3 border-white/10 text-white/70" onClick={() => exportReport('nsa-timeline')}>
+              <Button variant="outline" size="sm" className="mt-3" onClick={() => exportReport('nsa-timeline')}>
                 <Download className="h-4 w-4 mr-2" />
                 Export PKI Plan
               </Button>
@@ -538,7 +541,8 @@ export default function QHavenDashboard() {
           onClick={startCryptoDiscovery} 
           disabled={isScanning}
           size="lg"
-          className="bg-gradient-to-r from-purple-500/20 to-pink-500/20 hover:from-purple-500/30 hover:to-pink-500/30 text-white border border-purple-500/30 px-8 py-4 text-lg"
+          variant="dashboard"
+          className="px-8 py-4 text-lg"
         >
           <Scan className="h-5 w-5 mr-3" />
           {isScanning ? 'Discovering Assets...' : 'Start Full Discovery'}
@@ -632,10 +636,10 @@ export default function QHavenDashboard() {
                   <p className="text-white/50 text-sm">Crypto discovery in CI/CD pipelines</p>
                 </div>
               </div>
-              <Button variant="outline" size="sm" className="border-white/10 text-white/70">
-                <ExternalLink className="h-4 w-4 mr-2" />
-                Install Action
-              </Button>
+              <Button size="sm" variant="purple">
+  <ExternalLink className="h-4 w-4 mr-2" />
+  Install Action
+</Button>
             </div>
             <div className="p-4 rounded-lg bg-orange-500/5 border border-orange-500/20">
               <div className="flex items-center space-x-3 mb-3">
@@ -645,10 +649,10 @@ export default function QHavenDashboard() {
                   <p className="text-white/50 text-sm">Code-level crypto scanning</p>
                 </div>
               </div>
-              <Button variant="outline" size="sm" className="border-white/10 text-white/70">
-                <ExternalLink className="h-4 w-4 mr-2" />
-                Configure
-              </Button>
+              <Button size="sm" variant="orange">
+  <ExternalLink className="h-4 w-4 mr-2" />
+  Configure
+</Button>
             </div>
           </div>
         </CardContent>
@@ -834,18 +838,6 @@ export default function QHavenDashboard() {
       </Card>
     </div>
   )
-
-  const renderContent = () => {
-    switch (activeTab) {
-      case 'discovery': return renderDiscovery()
-      case 'readiness': return renderReadiness()
-      case 'monitoring': return renderMonitoring()
-      case 'automation': return renderAutomation()
-      case 'compliance': return renderCompliance()
-      case 'simulation': return renderSimulation()
-      default: return renderDashboard()
-    }
-  }
 
   const renderReadiness = () => (
     <div className="max-w-4xl mx-auto space-y-6">
@@ -1111,6 +1103,39 @@ export default function QHavenDashboard() {
     </div>
   )
 
+  const renderContent = () => {
+    switch (activeTab) {
+      case 'dashboard':
+        return renderDashboard()
+      case 'discovery':
+        return renderDiscovery()
+      case 'readiness':
+        return renderReadiness()
+      case 'monitoring':
+        return renderMonitoring()
+      case 'automation':
+        return renderAutomation()
+      case 'compliance':
+        return renderCompliance()
+      case 'simulation':
+        return renderSimulation()
+      case 'github':
+        return (
+          <div className="max-w-6xl mx-auto">
+            <GitHubIntegration 
+              onNotification={(message, type) => {
+                setNotificationMessage(message)
+                setShowNotification(true)
+                setTimeout(() => setShowNotification(false), 4000)
+              }} 
+            />
+          </div>
+        )
+      default:
+        return renderDashboard()
+    }
+  }
+
   return (
     <div className="min-h-screen bg-black relative overflow-hidden">
       {/* Enhanced Notification */}
@@ -1133,7 +1158,8 @@ export default function QHavenDashboard() {
         {!isChatOpen ? (
           <Button
             onClick={() => setIsChatOpen(true)}
-            className="bg-gradient-to-r from-purple-500/20 to-pink-500/20 hover:from-purple-500/30 hover:to-pink-500/30 text-white border border-purple-500/30 backdrop-blur-xl p-4 rounded-full shadow-lg"
+            variant="dashboard"
+            className="backdrop-blur-xl p-4 rounded-full shadow-lg"
           >
             <Bot className="h-6 w-6 mr-2" />
             <span className="font-medium">Autopilot AI</span>
@@ -1209,7 +1235,7 @@ export default function QHavenDashboard() {
                     onClick={sendMessage}
                     disabled={!currentMessage.trim() || isTyping}
                     size="sm"
-                    className="bg-gradient-to-r from-purple-500/20 to-pink-500/20 hover:from-purple-500/30 hover:to-pink-500/30 text-white border border-purple-500/30"
+                    variant="dashboard"
                   >
                     <Send className="h-4 w-4" />
                   </Button>

@@ -10,16 +10,22 @@ const buttonVariants = cva(
     variants: {
       variant: {
         default:
-          "bg-primary text-primary-foreground shadow-xs hover:bg-primary/90",
+          "bg-primary text-primary-foreground shadow-xs hover:bg-primary/90 dark:bg-white/10 dark:text-white dark:hover:bg-white/20",
         destructive:
           "bg-destructive text-white shadow-xs hover:bg-destructive/90 focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40 dark:bg-destructive/60",
         outline:
-          "border bg-background shadow-xs hover:bg-accent hover:text-accent-foreground dark:bg-input/30 dark:border-input dark:hover:bg-input/50",
+          "border bg-background shadow-xs hover:bg-accent hover:text-accent-foreground dark:bg-black/40 dark:border-white/10 dark:text-white/70 dark:hover:bg-white/10 dark:hover:text-white/90",
         secondary:
-          "bg-secondary text-secondary-foreground shadow-xs hover:bg-secondary/80",
+          "bg-secondary text-secondary-foreground shadow-xs hover:bg-secondary/80 dark:bg-white/10 dark:text-white dark:hover:bg-white/20",
         ghost:
-          "hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50",
-        link: "text-primary underline-offset-4 hover:underline",
+          "hover:bg-accent hover:text-accent-foreground dark:hover:bg-white/10 dark:text-white/60 dark:hover:text-white/90",
+        link: "text-primary underline-offset-4 hover:underline dark:text-white/80 dark:hover:text-white",
+        // Custom variants for the dashboard
+        dashboard: "bg-gradient-to-r from-purple-500/20 to-pink-500/20 hover:from-purple-500/30 hover:to-pink-500/30 text-white border border-purple-500/30 shadow-lg",
+        purple: "bg-purple-600 hover:bg-purple-700 text-white font-semibold shadow",
+        orange: "bg-orange-500 hover:bg-orange-600 text-white font-semibold shadow",
+        green: "bg-green-600 hover:bg-green-700 text-white font-semibold shadow",
+        blue: "bg-blue-600 hover:bg-blue-700 text-white font-semibold shadow",
       },
       size: {
         default: "h-9 px-4 py-2 has-[>svg]:px-3",
