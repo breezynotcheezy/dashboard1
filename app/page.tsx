@@ -20,6 +20,7 @@ import { toast } from '@/hooks/use-toast'
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell, TableCaption } from '@/components/ui/table'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog'
 import { BACKEND_BASE_URL } from '@/lib/api'
+import ChartCard from '@/components/dashboard/ChartCard'
 
 export default function QHavenDashboard() {
   const [activeTab, setActiveTab] = useState('dashboard')
@@ -35,14 +36,14 @@ export default function QHavenDashboard() {
 
   // Live asset inventory and code coverage
   const [liveAssetData, setLiveAssetData] = useState([
-    { id: 'tls', name: 'TLS Endpoints', value: 34, color: '#a78bfa', icon: Globe },
-    { id: 'certs', name: 'Cert Stores', value: 12, color: '#f472b6', icon: Key },
-    { id: 'keystores', name: 'Keystores', value: 18, color: '#22d3ee', icon: Lock },
-    { id: 'repos', name: 'Code Repos', value: 22, color: '#60a5fa', icon: Code },
-    { id: 'cicd', name: 'CI/CD Pipelines', value: 15, color: '#34d399', icon: Workflow },
+    { id: 'systems-total', name: 'Systems Scanned', value: 47, color: '#a78bfa', icon: Server },
+    { id: 'systems-ready', name: 'Systems PQC-Ready', value: 12, color: '#22d3ee', icon: Shield },
+    { id: 'systems-hybrid', name: 'Systems Hybrid-PQC', value: 18, color: '#93c5fd', icon: Workflow },
+    { id: 'systems-legacy', name: 'Systems Legacy', value: 17, color: '#d8b4fe', icon: AlertTriangle },
+    { id: 'findings-critical', name: 'Critical Crypto Findings', value: 8, color: '#f0abfc', icon: AlertTriangle },
   ])
   const [connectedRepos, setConnectedRepos] = useState(8)
-  const [activeCategories, setActiveCategories] = useState<string[]>(['tls','certs','keystores','repos','cicd'])
+  const [activeCategories, setActiveCategories] = useState<string[]>(['systems-total','systems-ready','systems-hybrid','systems-legacy','findings-critical'])
   const [isChartLoading, setIsChartLoading] = useState(true)
   const [isCoverageLoading, setIsCoverageLoading] = useState(false)
   const [assets, setAssets] = useState<any[]>([])
@@ -488,15 +489,29 @@ export default function QHavenDashboard() {
   }
 
   const renderDashboard = () => {
-    const totalRepos = liveAssetData.find(d => d.id === 'repos')?.value ?? 0
-    const coverage = totalRepos ? Math.round((connectedRepos / totalRepos) * 100) : 0
+    const totalSystems = liveAssetData.find(d => d.id === 'systems-total')?.value ?? 0
+    const systemsReady = liveAssetData.find(d => d.id === 'systems-ready')?.value ?? 0
+    const systemsHybrid = liveAssetData.find(d => d.id === 'systems-hybrid')?.value ?? 0
+    const systemsLegacy = liveAssetData.find(d => d.id === 'systems-legacy')?.value ?? 0
+    const readiness = totalSystems ? Math.round(((systemsReady + systemsHybrid) / totalSystems) * 100) : 0
+    
+    const gradients: Record<string, { top: string; bottom: string }> = {
+      'systems-total': { top: '#a78bfa', bottom: '#22d3ee' },
+      'systems-ready': { top: '#a78bfa', bottom: '#22d3ee' },
+      'systems-hybrid': { top: '#a78bfa', bottom: '#22d3ee' },
+      'systems-legacy': { top: '#a78bfa', bottom: '#22d3ee' },
+      'findings-critical': { top: '#a78bfa', bottom: '#22d3ee' },
+    }
+    
     return (
       <div className="max-w-7xl mx-auto space-y-8">
         {/* Header */}
         <div className="flex items-center justify-between">
           <div>
-            <h1 className="text-3xl font-bold text-white/95 tracking-tight">Security Coverage Overview</h1>
-            <p className="text-white/60 mt-1">Live view of TLS endpoints, certificate stores, keystores, code repositories, and CI/CD pipelines.</p>
+          <h1 className="text-4xl md:text-5xl font-extrabold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-purple-400 via-pink-400 to-cyan-300 drop-shadow-sm">
+            dashboard
+          </h1>
+          <p className="sr-only">Primary dashboard overview</p>
           </div>
           <div className="hidden md:flex gap-2">
             <Button variant="dashboard" onClick={startCryptoDiscovery}>
@@ -514,21 +529,53 @@ export default function QHavenDashboard() {
             <CardHeader>
               <CardTitle className="text-white/90 flex items-center">
                 <BarChart3 className="h-5 w-5 mr-2 text-purple-300" />
-                Live Asset Inventory
+                Cryptographic Asset Discovery Status
               </CardTitle>
-              <CardDescription className="text-white/50">Auto-updating counts from recent scans</CardDescription>
+              <CardDescription className="text-white/50">
+                Real-time count of discovered crypto assets by category • Last updated: {new Date().toLocaleTimeString()}
+              </CardDescription>
             </CardHeader>
             <CardContent>
               <div style={{ height: 300 }}>
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={liveAssetData} barCategoryGap={8}>
+                    <defs>
+                      {liveAssetData.map((d) => (
+                        <linearGradient
+                          key={`grad-${(d as any).id}`}
+                          id={`grad-${(d as any).id}`}
+                          x1="0" y1="0" x2="0" y2="1"
+                        >
+                          <stop offset="0%" stopColor={gradients[(d as any).id].top} stopOpacity={0.85} />
+                          <stop offset="100%" stopColor={gradients[(d as any).id].bottom} stopOpacity={0.7} />
+                        </linearGradient>
+                      ))}
+                    </defs>
                     <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.08)" />
                     <XAxis dataKey="name" tick={{ fill: 'rgba(255,255,255,0.6)', fontSize: 12 }} axisLine={{ stroke: 'rgba(255,255,255,0.1)' }} tickLine={false} />
                     <YAxis tick={{ fill: 'rgba(255,255,255,0.6)', fontSize: 12 }} axisLine={{ stroke: 'rgba(255,255,255,0.1)' }} tickLine={false} />
-                    <Tooltip contentStyle={{ backgroundColor: 'rgba(0,0,0,0.85)', border: '1px solid rgba(255,255,255,0.1)' }} labelStyle={{ color: '#fff' }} />
-                    <Bar dataKey="value" radius={[6, 6, 0, 0]}>
+                    <Tooltip
+                      contentStyle={{ backgroundColor: 'rgba(0,0,0,0.85)', border: '1px solid rgba(255,255,255,0.1)' }}
+                      labelStyle={{ color: '#fff' }}
+                      formatter={(value, name) => {
+                        const descriptions = {
+                          'Systems Scanned': `${value} total systems scanned across the organization`,
+                          'Systems PQC-Ready': `${value} systems fully migrated to PQC algorithms`,
+                          'Systems Hybrid-PQC': `${value} systems using hybrid PQC + classical crypto`,
+                          'Systems Legacy': `${value} systems still on pre-quantum algorithms`,
+                          'Critical Crypto Findings': `${value} high-risk crypto findings (expiring certs, weak keys, misconfigs)`
+                        } as Record<string, string>;
+                        return [value, descriptions[name as string] || name];
+                      }}
+                    />
+                    <Bar
+                      dataKey="value"
+                      radius={[6, 6, 0, 0]}
+                      stroke="rgba(255,255,255,0.06)"
+                      strokeLinejoin="round"
+                    >
                       {liveAssetData.map((entry, index) => (
-                        <Cell key={`cell-${index}`} fill={(entry as any).color} />
+                        <Cell key={`cell-${index}`} fill={`url(#grad-${(entry as any).id})`} />
                       ))}
                     </Bar>
                   </BarChart>
@@ -542,12 +589,17 @@ export default function QHavenDashboard() {
                   return (
                     <div key={d.id} className="flex items-center justify-between p-3 rounded-lg border border-white/10 bg-white/5">
                       <div className="flex items-center gap-2">
-                        <div className="w-8 h-8 rounded-md flex items-center justify-center bg-white/10">
-                          <Icon className="h-4 w-4" style={{ color: (d as any).color }} />
-                        </div>
-                        <span className="text-white/80 text-sm">{d.name}</span>
+                        <div
+                          className="h-3.5 w-3.5 rounded-sm border border-white/10"
+                          style={{
+                            backgroundImage: `linear-gradient(to bottom, ${gradients[(d as any).id].top}, ${gradients[(d as any).id].bottom})`,
+                          }}
+                        />
+                        <span className="text-white/80 text-sm font-medium">{d.name}</span>
                       </div>
-                      <span className="text-white/90 font-semibold">{d.value}</span>
+                      <div className="text-right">
+                        <span className="text-white/90 font-semibold text-lg">{d.value}</span>
+                      </div>
                     </div>
                   )
                 })}
@@ -555,31 +607,31 @@ export default function QHavenDashboard() {
             </CardContent>
           </Card>
 
-          {/* Coverage */}
+          {/* Readiness Gauge */}
           <Card className="bg-black/40 backdrop-blur-xl border-white/10">
             <CardHeader>
               <CardTitle className="text-white/90 flex items-center">
-                <GitBranch className="h-5 w-5 mr-2 text-cyan-300" />
-                Codebase Coverage
+                <Shield className="h-5 w-5 mr-2 text-purple-300" />
+                PQC Readiness
               </CardTitle>
             </CardHeader>
             <CardContent>
               <div className="flex flex-col items-center">
                 <div className="relative h-48 w-48">
-                  <div className="absolute inset-0 rounded-full" style={{ background: `conic-gradient(#22d3ee ${coverage * 3.6}deg, rgba(255,255,255,0.08) ${coverage * 3.6}deg)` }} />
+                  <div className="absolute inset-0 rounded-full" style={{ background: `conic-gradient(#a78bfa ${readiness * 3.6}deg, rgba(255,255,255,0.08) ${readiness * 3.6}deg)` }} />
                   <div className="absolute inset-3 rounded-full bg-black/70 border border-white/10 flex items-center justify-center">
                     <div className="text-center">
-                      <div className="text-4xl font-bold text-cyan-300">{coverage}%</div>
-                      <div className="text-white/60 text-xs mt-1">Connected</div>
+                      <div className="text-4xl font-bold text-purple-300">{readiness}%</div>
+                      <div className="text-white/60 text-xs mt-1">Ready + Hybrid</div>
                     </div>
                   </div>
                 </div>
                 <div className="text-white/70 text-sm mt-4">
-                  <span className="font-medium">{connectedRepos}</span> of <span className="font-medium">{totalRepos}</span> repositories connected
+                  <span className="font-medium">{systemsReady + systemsHybrid}</span> of <span className="font-medium">{totalSystems}</span> systems ready or hybrid
                 </div>
                 <div className="flex gap-2 mt-4">
-                  <Button size="sm" variant="dashboard" onClick={() => setActiveTab('github')}>
-                    <ExternalLink className="h-4 w-4 mr-2" /> Manage Repos
+                  <Button size="sm" variant="dashboard" onClick={() => setActiveTab('readiness')}>
+                    <ExternalLink className="h-4 w-4 mr-2" /> Improve Readiness
                   </Button>
                   <Button size="sm" variant="outline" onClick={() => setActiveTab('compliance')}>
                     <FileText className="h-4 w-4 mr-2" /> View Reports
