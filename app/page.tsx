@@ -1,6 +1,7 @@
 "use client"
 
 import { useState, useEffect, useRef } from "react"
+import type React from "react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Progress } from "@/components/ui/progress"
@@ -11,6 +12,14 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Upload, Github, Shield, AlertTriangle, CheckCircle, Scan, Activity, TrendingUp, Clock, Search, Settings, Home, BarChart3, FileText, User, ChevronRight, Download, Key, Lock, Eye, RefreshCw, Plus, ArrowRight, Zap, Target, Database, Globe, Server, Play, Pause, RotateCcw, Bell, HelpCircle, GitBranch, Code, Cpu, Timer, TestTube, Workflow, CloudLightning, Users, Calendar, Layers, Bot, ExternalLink, X, Send, MessageCircle, Minimize2, Maximize2 } from 'lucide-react'
 import { GitHubIntegration } from '@/components/GitHubIntegration'
+import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Cell } from 'recharts'
+import { Tooltip as UiTooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip'
+import { Skeleton } from '@/components/ui/skeleton'
+import api from '@/lib/api'
+import { toast } from '@/hooks/use-toast'
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell, TableCaption } from '@/components/ui/table'
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog'
+import { BACKEND_BASE_URL } from '@/lib/api'
 
 export default function QHavenDashboard() {
   const [activeTab, setActiveTab] = useState('dashboard')
@@ -22,6 +31,28 @@ export default function QHavenDashboard() {
   const [isDeltaScanning, setIsDeltaScanning] = useState(false)
   const [pqcToggleEnabled, setPqcToggleEnabled] = useState(false)
   const [autopilotEnabled, setAutopilotEnabled] = useState(true)
+  const [lastScanJobId, setLastScanJobId] = useState<string | null>(null)
+
+  // Live asset inventory and code coverage
+  const [liveAssetData, setLiveAssetData] = useState([
+    { id: 'tls', name: 'TLS Endpoints', value: 34, color: '#a78bfa', icon: Globe },
+    { id: 'certs', name: 'Cert Stores', value: 12, color: '#f472b6', icon: Key },
+    { id: 'keystores', name: 'Keystores', value: 18, color: '#22d3ee', icon: Lock },
+    { id: 'repos', name: 'Code Repos', value: 22, color: '#60a5fa', icon: Code },
+    { id: 'cicd', name: 'CI/CD Pipelines', value: 15, color: '#34d399', icon: Workflow },
+  ])
+  const [connectedRepos, setConnectedRepos] = useState(8)
+  const [activeCategories, setActiveCategories] = useState<string[]>(['tls','certs','keystores','repos','cicd'])
+  const [isChartLoading, setIsChartLoading] = useState(true)
+  const [isCoverageLoading, setIsCoverageLoading] = useState(false)
+  const [assets, setAssets] = useState<any[]>([])
+  const [assetsLoading, setAssetsLoading] = useState(false)
+  const [selectedAssetIds, setSelectedAssetIds] = useState<string[]>([])
+  const [assetTypeFilter, setAssetTypeFilter] = useState<string>('all')
+  const [assetPqcFilter, setAssetPqcFilter] = useState<string>('all')
+  // Onboarding & Scan Status
+  const [isOnboardingOpen, setIsOnboardingOpen] = useState(false)
+  const [scanJobStatus, setScanJobStatus] = useState<string | null>(null)
   
   // Chatbox state
   const [isChatOpen, setIsChatOpen] = useState(false)
@@ -64,6 +95,162 @@ export default function QHavenDashboard() {
     }, 30000) // Every 30 seconds for demo
 
     return () => clearInterval(deltaInterval)
+  }, [])
+
+  // Simulate live updates for asset counts (demo)
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setIsChartLoading(true)
+      setLiveAssetData(prev => {
+        const next = prev.map(d => ({
+          ...d,
+          value: Math.max(0, Math.round(d.value + (Math.random() * 6 - 3)))
+        }))
+        const repoItem = next.find(d => d.id === 'repos')
+        setConnectedRepos(prevConn => Math.min(prevConn, repoItem ? repoItem.value : prevConn))
+        return next
+      })
+      setTimeout(() => setIsChartLoading(false), 300)
+    }, 5000)
+    return () => clearInterval(interval)
+  }, [])
+
+  // Initial chart skeleton
+  useEffect(() => {
+    const t = setTimeout(() => setIsChartLoading(false), 800)
+    return () => clearTimeout(t)
+  }, [])
+
+  // On first visit, show onboarding once
+  useEffect(() => {
+    try {
+      const key = 'qhaven_onboarded'
+      if (typeof window !== 'undefined' && !localStorage.getItem(key)) {
+        setIsOnboardingOpen(true)
+        localStorage.setItem(key, '1')
+      }
+    } catch {}
+  }, [])
+
+  // Load coverage from backend
+  const loadCoverage = async () => {
+    try {
+      setIsCoverageLoading(true)
+      const res = await api.getCoverage()
+      const categories = res?.data?.categories || {}
+      const code = res?.data?.code || {}
+      setLiveAssetData(prev => prev.map(d => {
+        const catVal = typeof (categories as any)[d.id] === 'number' ? (categories as any)[d.id] : d.value
+        // If backend reports total repos, reflect it in the repos bar
+        if (d.id === 'repos' && typeof (code as any).totalRepos === 'number') {
+          return { ...d, value: (code as any).totalRepos }
+        }
+        return { ...d, value: catVal }
+      }))
+      if (typeof code.connectedRepos === 'number') setConnectedRepos(code.connectedRepos)
+      // Optionally adjust repos total via liveAssetData update below
+      setIsChartLoading(false)
+      toast({ title: 'Coverage updated', description: 'Fetched latest discovery coverage.' })
+    } catch (e: any) {
+      toast({ title: 'Coverage update failed', description: e?.message || 'Unable to reach backend', variant: 'destructive' as any })
+    } finally {
+      setIsCoverageLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    loadCoverage()
+  }, [])
+
+  // Poll scan job status when a job is active
+  useEffect(() => {
+    if (!lastScanJobId) return
+    let cancelled = false
+    const poll = async () => {
+      try {
+        const res = await api.getScanStatus(lastScanJobId)
+        if (cancelled) return
+        const status = res?.data?.status || res?.status || res?.data || 'running'
+        setScanJobStatus(String(status))
+        if (String(status).toLowerCase() === 'completed' || String(status).toLowerCase() === 'failed') {
+          // Refresh coverage shortly after completion
+          setTimeout(() => { loadCoverage().catch(() => undefined) }, 2000)
+          return // stop polling; effect cleanup will run
+        }
+        setTimeout(poll, 3000)
+      } catch {
+        setTimeout(poll, 5000)
+      }
+    }
+    poll()
+    return () => { cancelled = true }
+  }, [lastScanJobId])
+
+  // Asset inventory load
+  const loadAssets = async () => {
+    try {
+      setAssetsLoading(true)
+      const params: Record<string, string> = {}
+      if (assetTypeFilter !== 'all') params.type = assetTypeFilter
+      if (assetPqcFilter !== 'all') params.pqc_ready = assetPqcFilter
+      const res = await api.getAssets(params)
+      const items = (res?.data?.assets || []) as any[]
+      setAssets(items)
+      if (!items.length) {
+        // soft hint only
+        // no toast to avoid noise on every filter change
+      }
+    } catch (e: any) {
+      toast({ title: 'Failed to load assets', description: e?.message || 'Backend unreachable', variant: 'destructive' as any })
+    } finally {
+      setAssetsLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    if (activeTab === 'discovery') {
+      loadAssets()
+    }
+  }, [activeTab, assetTypeFilter, assetPqcFilter])
+
+  const toggleSelectAsset = (id: string) => {
+    setSelectedAssetIds(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id])
+  }
+
+  const exportSelectedCBOM = async () => {
+    if (!selectedAssetIds.length) return
+    try {
+      const result = await api.generateSBOM(selectedAssetIds, 'json') as any
+      const url = result?.data?.downloadUrl ? `${BACKEND_BASE_URL}${result.data.downloadUrl}` : null
+      toast({ title: 'CBOM generated', description: `${selectedAssetIds.length} assets included` })
+      if (url) {
+        try { window.open(url, '_blank', 'noopener,noreferrer') } catch {}
+      }
+    } catch (e: any) {
+      toast({ title: 'CBOM generation failed', description: e?.message || 'Try again later', variant: 'destructive' as any })
+    }
+  }
+
+  // Keyboard shortcuts: Shift+D (Discovery), Shift+G (GitHub)
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      if (!e.shiftKey) return
+      if (e.key === 'D' || e.key === 'd') {
+        e.preventDefault()
+        startCryptoDiscovery()
+        setNotificationMessage('Starting discovery (Shift+D)')
+        setShowNotification(true)
+        setTimeout(() => setShowNotification(false), 2000)
+      } else if (e.key === 'G' || e.key === 'g') {
+        e.preventDefault()
+        setActiveTab('github')
+        setNotificationMessage('Opening GitHub integrations (Shift+G)')
+        setShowNotification(true)
+        setTimeout(() => setShowNotification(false), 2000)
+      }
+    }
+    window.addEventListener('keydown', handler)
+    return () => window.removeEventListener('keydown', handler)
   }, [])
 
   const generateAutopilotResponse = (userMessage: string) => {
@@ -146,6 +333,27 @@ export default function QHavenDashboard() {
   }
 
   const startCryptoDiscovery = () => {
+    // Fire-and-forget API call; keep local progress simulation for UX
+    ;(async () => {
+      try {
+        const resp = await api.startDiscoveryScan([
+          { type: 'tls', value: 'auto' },
+          { type: 'repository', value: 'auto' },
+          { type: 'keystore', value: 'auto' },
+          { type: 'cicd', value: 'auto' },
+        ])
+        if ((resp as any)?.data?.scanJobId) {
+          setLastScanJobId((resp as any).data.scanJobId)
+          toast({ title: 'Discovery started', description: `Job ${(resp as any).data.scanJobId} • ${(resp as any).data.status}` })
+          // Schedule a refresh of coverage a bit later
+          setTimeout(() => { loadCoverage().catch(() => undefined) }, 8000)
+        } else {
+          toast({ title: 'Discovery triggered', description: resp?.message || 'Scanning infrastructure' })
+        }
+      } catch (e: any) {
+        toast({ title: 'Failed to start discovery', description: e?.message || 'Check backend connectivity', variant: 'destructive' as any })
+      }
+    })()
     setIsScanning(true)
     setScanProgress(0)
     setNotificationMessage('Comprehensive crypto discovery initiated across all endpoints...')
@@ -279,255 +487,121 @@ export default function QHavenDashboard() {
     frequency: "Every 15 minutes"
   }
 
-  const renderDashboard = () => (
-    <div className="max-w-6xl mx-auto space-y-8">
-      {/* Clean Welcome Section */}
-      <div className="flex items-center py-6">
-  <h1 className="text-3xl font-bold text-white/95 mb-0 mr-3 tracking-tight">pqc dashboard</h1>
-  <span className="relative group">
-    <HelpCircle className="h-6 w-6 text-white/60 hover:text-cyan-400 transition-colors cursor-pointer" />
-    <span className="absolute left-8 top-1/2 -translate-y-1/2 bg-black/90 text-white text-xs rounded px-3 py-2 shadow-lg opacity-0 group-hover:opacity-100 transition-opacity z-10 whitespace-nowrap">
-      Welcome to your PQC Dashboard!<br/>View quantum migration progress, run crypto discovery, and access compliance tools.<br/>Need help? Click any <HelpCircle className='inline h-4 w-4 text-cyan-400' /> icon for tips.
-    </span>
-  </span>
-</div>
-
-      {/* Key Metrics Dashboard */}
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-4 mb-8">
-        <Card className="bg-black/40 backdrop-blur-xl border-white/10 text-center group hover:border-purple-500/20 transition-all duration-300">
-          <CardContent className="p-6">
-            <div className="text-2xl font-bold bg-gradient-to-r from-purple-400/90 to-purple-300/80 bg-clip-text text-transparent mb-1">47</div>
-            <div className="text-white/50 text-sm">Crypto Assets</div>
-            <div className="text-purple-400/60 text-xs mt-1">Auto-discovered</div>
-          </CardContent>
-        </Card>
-        <Card className="bg-black/40 backdrop-blur-xl border-white/10 text-center group hover:border-pink-500/20 transition-all duration-300">
-          <CardContent className="p-6">
-            <div className="text-2xl font-bold bg-gradient-to-r from-pink-400/90 to-pink-300/80 bg-clip-text text-transparent mb-1">73%</div>
-            <div className="text-white/50 text-sm">PQC Ready</div>
-            <div className="text-pink-400/60 text-xs mt-1">Weighted score</div>
-          </CardContent>
-        </Card>
-        <Card className="bg-black/40 backdrop-blur-xl border-white/10 text-center group hover:border-red-500/20 transition-all duration-300">
-          <CardContent className="p-6">
-            <div className="text-2xl font-bold bg-gradient-to-r from-red-400/90 to-red-300/80 bg-clip-text text-transparent mb-1">3</div>
-            <div className="text-white/50 text-sm">Critical</div>
-            <div className="text-red-400/60 text-xs mt-1">Immediate action</div>
-          </CardContent>
-        </Card>
-        <Card className="bg-black/40 backdrop-blur-xl border-white/10 text-center group hover:border-cyan-500/20 transition-all duration-300">
-          <CardContent className="p-6">
-            <div className="text-2xl font-bold bg-gradient-to-r from-cyan-400/90 to-cyan-300/80 bg-clip-text text-transparent mb-1">{coverageSLOs.current}%</div>
-            <div className="text-white/50 text-sm">Coverage SLO</div>
-            <div className="text-cyan-400/60 text-xs mt-1">Above target</div>
-          </CardContent>
-        </Card>
-        <Card className="bg-black/40 backdrop-blur-xl border-white/10 text-center group hover:border-blue-500/20 transition-all duration-300">
-          <CardContent className="p-6">
-            <div className="text-2xl font-bold bg-gradient-to-r from-blue-400/90 to-blue-300/80 bg-clip-text text-transparent mb-1">{nsaTimeline.daysUntilCNSA}</div>
-            <div className="text-white/50 text-sm">Days to CNSA</div>
-            <div className="text-blue-400/60 text-xs mt-1">Jan 1, 2027</div>
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Primary Action Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <Card className="bg-black/40 backdrop-blur-xl border-white/10 hover:border-purple-500/30 transition-all duration-300 cursor-pointer group" onClick={startCryptoDiscovery}>
-          <CardContent className="p-6">
-            <div className="flex items-center justify-between mb-4">
-              <div className="relative p-4 rounded-xl bg-gradient-to-br from-purple-500/10 via-purple-400/5 to-purple-500/10 backdrop-blur-sm border border-purple-500/20 group-hover:border-purple-500/40 transition-all duration-300">
-                <div className="absolute inset-0 rounded-xl bg-gradient-to-br from-white/5 to-transparent" />
-                <Scan className="relative h-6 w-6 text-purple-300 group-hover:text-purple-200 transition-colors" />
-              </div>
-              <ArrowRight className="h-5 w-5 text-white/30 group-hover:text-purple-300/60 transition-colors" />
-            </div>
-            <h3 className="text-lg font-bold text-white/90 mb-2">
-              {isScanning ? 'Discovering...' : 'Crypto Discovery'}
-            </h3>
-            <p className="text-white/60 text-sm mb-3">
-              TLS endpoints, cert stores, keystores, code & CI/CD
-            </p>
-            {isScanning && (
-              <div className="space-y-2">
-                <Progress value={scanProgress} className="bg-white/10 h-2" />
-                <p className="text-purple-300/80 text-xs">{scanProgress}% complete</p>
-              </div>
-            )}
-          </CardContent>
-        </Card>
-
-        <Card className="bg-black/40 backdrop-blur-xl border-white/10 hover:border-cyan-500/30 transition-all duration-300 cursor-pointer group" onClick={togglePQCHybrid}>
-          <CardContent className="p-6">
-            <div className="flex items-center justify-between mb-4">
-              <div className="relative p-4 rounded-xl bg-gradient-to-br from-cyan-500/10 via-cyan-400/5 to-cyan-500/10 backdrop-blur-sm border border-cyan-500/20 group-hover:border-cyan-500/40 transition-all duration-300">
-                <div className="absolute inset-0 rounded-xl bg-gradient-to-br from-white/5 to-transparent" />
-                <CloudLightning className="relative h-6 w-6 text-cyan-300 group-hover:text-cyan-200 transition-colors" />
-              </div>
-              <div className={`w-12 h-6 rounded-full transition-colors backdrop-blur-sm border ${pqcToggleEnabled ? 'bg-gradient-to-r from-cyan-500/20 to-cyan-400/20 border-cyan-500/30' : 'bg-white/10 border-white/20'}`}>
-                <div className={`w-5 h-5 rounded-full transition-all mt-0.5 backdrop-blur-sm ${pqcToggleEnabled ? 'translate-x-6 bg-gradient-to-r from-cyan-400 to-cyan-300' : 'translate-x-0.5 bg-white/60'}`} />
-              </div>
-            </div>
-            <h3 className="text-lg font-bold text-white/90 mb-2">PQC Hybrid Toggle</h3>
-            <p className="text-white/60 text-sm">
-              Edge/CDN hybrid-PQC for Cloudflare, Akamai, F5
-            </p>
-            <div className="mt-3">
-              <Badge className={pqcToggleEnabled ? 'bg-gradient-to-r from-cyan-500/10 to-cyan-400/10 text-cyan-300 border-cyan-500/30 backdrop-blur-sm' : 'bg-white/10 text-white/60 border-white/20 backdrop-blur-sm'}>
-                {pqcToggleEnabled ? 'Enabled' : 'Disabled'}
-              </Badge>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card className="bg-black/40 backdrop-blur-xl border-white/10 hover:border-pink-400/30 transition-all duration-300 cursor-pointer group" onClick={runBlastRadiusSimulation}>
-          <CardContent className="p-6">
-            <div className="flex items-center justify-between mb-4">
-              <div className="relative p-4 rounded-xl bg-gradient-to-br from-pink-400/10 via-pink-300/5 to-pink-400/10 backdrop-blur-sm border border-pink-400/20 group-hover:border-pink-400/40 transition-all duration-300">
-                <div className="absolute inset-0 rounded-xl bg-gradient-to-br from-white/5 to-transparent" />
-                <TestTube className="relative h-6 w-6 text-pink-300 group-hover:text-pink-200 transition-colors" />
-              </div>
-              <ArrowRight className="h-5 w-5 text-white/30 group-hover:text-pink-300/60 transition-colors" />
-            </div>
-            <h3 className="text-lg font-bold text-white/90 mb-2">Blast Radius Test</h3>
-            <p className="text-white/60 text-sm mb-3">
-              Digital-twin ML-KEM rollout simulation
-            </p>
-            <div className="flex items-center space-x-2">
-              <Badge className="bg-gradient-to-r from-pink-500/10 to-pink-400/10 text-pink-300 border-pink-500/30 text-xs backdrop-blur-sm">
-                Ready
-              </Badge>
-              <span className="text-white/40 text-xs">•</span>
-              <span className="text-white/50 text-xs">94% compatibility</span>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* NSA CNSA 2.0 Timeline Tracker */}
-      <Card className="bg-black/40 backdrop-blur-xl border-white/10">
-        <CardHeader>
-          <CardTitle className="text-white/90 flex items-center">
-            <div className="relative p-2 rounded-lg bg-gradient-to-br from-purple-500/10 via-pink-500/5 to-purple-500/10 backdrop-blur-sm border border-purple-500/20 mr-3">
-              <div className="absolute inset-0 rounded-lg bg-gradient-to-br from-white/5 to-transparent" />
-              <Timer className="relative h-5 w-5 text-purple-300" />
-            </div>
-            NSA CNSA 2.0 Timeline Tracker
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            <div className="space-y-4">
-              <div>
-                <div className="flex justify-between mb-2">
-                  <span className="text-white/70">Migration Progress</span>
-                  <span className="text-white/90 font-bold">{Math.round((nsaTimeline.migratedSystems / nsaTimeline.totalSystems) * 100)}%</span>
-                </div>
-                <Progress value={(nsaTimeline.migratedSystems / nsaTimeline.totalSystems) * 100} className="bg-white/10 h-3" />
-                <p className="text-white/50 text-sm mt-1">{nsaTimeline.migratedSystems} of {nsaTimeline.totalSystems} systems migrated</p>
-              </div>
-            </div>
-            <div className="text-center">
-              <div className="text-3xl font-bold text-blue-400/90 mb-2">{nsaTimeline.daysUntilCNSA}</div>
-              <div className="text-white/70 font-medium">Days Until CNSA 2.0</div>
-              <div className="text-white/50 text-sm">January 1, 2027</div>
-            </div>
-            <div>
-              <h4 className="text-white/80 font-medium mb-2">Next Milestone</h4>
-              <p className="text-white/70 text-sm">{nsaTimeline.nextMilestone}</p>
-              <Button variant="outline" size="sm" className="mt-3" onClick={() => exportReport('nsa-timeline')}>
-                <Download className="h-4 w-4 mr-2" />
-                Export PKI Plan
-              </Button>
-            </div>
+  const renderDashboard = () => {
+    const totalRepos = liveAssetData.find(d => d.id === 'repos')?.value ?? 0
+    const coverage = totalRepos ? Math.round((connectedRepos / totalRepos) * 100) : 0
+    return (
+      <div className="max-w-7xl mx-auto space-y-8">
+        {/* Header */}
+        <div className="flex items-center justify-between">
+          <div>
+            <h1 className="text-3xl font-bold text-white/95 tracking-tight">Security Coverage Overview</h1>
+            <p className="text-white/60 mt-1">Live view of TLS endpoints, certificate stores, keystores, code repositories, and CI/CD pipelines.</p>
           </div>
-        </CardContent>
-      </Card>
+          <div className="hidden md:flex gap-2">
+            <Button variant="dashboard" onClick={startCryptoDiscovery}>
+              <Scan className="h-4 w-4 mr-2" /> Start Discovery
+            </Button>
+            <Button variant="outline" onClick={() => setActiveTab('github')}>
+              <GitBranch className="h-4 w-4 mr-2" /> Connect Repositories
+            </Button>
+          </div>
+        </div>
 
-      {/* Continuous Monitoring & Delta Scans */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <Card className="bg-black/40 backdrop-blur-xl border-white/10">
-          <CardHeader>
-            <CardTitle className="text-white/90 flex items-center">
-              <div className="relative p-2 rounded-lg bg-gradient-to-br from-purple-500/10 via-pink-500/5 to-purple-500/10 backdrop-blur-sm border border-purple-500/20 mr-3">
-                <div className="absolute inset-0 rounded-lg bg-gradient-to-br from-white/5 to-transparent" />
-                <Eye className="relative h-5 w-5 text-purple-300" />
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          {/* Live Asset Chart */}
+          <Card className="lg:col-span-2 bg-black/40 backdrop-blur-xl border-white/10">
+            <CardHeader>
+              <CardTitle className="text-white/90 flex items-center">
+                <BarChart3 className="h-5 w-5 mr-2 text-purple-300" />
+                Live Asset Inventory
+              </CardTitle>
+              <CardDescription className="text-white/50">Auto-updating counts from recent scans</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div style={{ height: 300 }}>
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={liveAssetData} barCategoryGap={8}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.08)" />
+                    <XAxis dataKey="name" tick={{ fill: 'rgba(255,255,255,0.6)', fontSize: 12 }} axisLine={{ stroke: 'rgba(255,255,255,0.1)' }} tickLine={false} />
+                    <YAxis tick={{ fill: 'rgba(255,255,255,0.6)', fontSize: 12 }} axisLine={{ stroke: 'rgba(255,255,255,0.1)' }} tickLine={false} />
+                    <Tooltip contentStyle={{ backgroundColor: 'rgba(0,0,0,0.85)', border: '1px solid rgba(255,255,255,0.1)' }} labelStyle={{ color: '#fff' }} />
+                    <Bar dataKey="value" radius={[6, 6, 0, 0]}>
+                      {liveAssetData.map((entry, index) => (
+                        <Cell key={`cell-${index}`} fill={(entry as any).color} />
+                      ))}
+                    </Bar>
+                  </BarChart>
+                </ResponsiveContainer>
               </div>
-              Delta Monitoring & Coverage SLOs
-              {isDeltaScanning && (
-                <Badge className="ml-2 bg-gradient-to-r from-purple-500/10 to-pink-500/10 text-purple-400/90 border-purple-500/30 backdrop-blur-sm">
-                  <RefreshCw className="h-3 w-3 mr-1 animate-spin" />
-                  Scanning
-                </Badge>
-              )}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="flex items-center justify-between p-3 rounded-lg bg-green-500/5 border border-green-500/20">
-              <span className="text-white/80">Coverage SLO</span>
-              <div className="text-right">
-                <div className="text-green-400/90 font-bold">{coverageSLOs.current}%</div>
-                <div className="text-green-400/60 text-xs">Target: {coverageSLOs.target}%</div>
+
+              {/* Legend / Stats */}
+              <div className="grid grid-cols-2 md:grid-cols-5 gap-3 mt-6">
+                {liveAssetData.map((d) => {
+                  const Icon = (d as any).icon
+                  return (
+                    <div key={d.id} className="flex items-center justify-between p-3 rounded-lg border border-white/10 bg-white/5">
+                      <div className="flex items-center gap-2">
+                        <div className="w-8 h-8 rounded-md flex items-center justify-center bg-white/10">
+                          <Icon className="h-4 w-4" style={{ color: (d as any).color }} />
+                        </div>
+                        <span className="text-white/80 text-sm">{d.name}</span>
+                      </div>
+                      <span className="text-white/90 font-semibold">{d.value}</span>
+                    </div>
+                  )
+                })}
               </div>
-            </div>
-            <div className="flex items-center justify-between p-3 rounded-lg bg-purple-500/5 border border-purple-500/20">
-              <span className="text-white/80">Delta Frequency</span>
-              <Badge className="bg-purple-500/10 text-purple-400/90 border-purple-500/30">
-                {coverageSLOs.frequency}
-              </Badge>
-            </div>
-            <div className="flex items-center justify-between p-3 rounded-lg bg-blue-500/5 border border-blue-500/20">
-              <span className="text-white/80">Last Delta Scan</span>
-              <span className="text-blue-400/90 font-medium">{coverageSLOs.lastDelta}</span>
-            </div>
-            {isDeltaScanning && (
-              <div className="p-3 rounded-lg bg-purple-500/5 border border-purple-500/20">
-                <div className="flex justify-between text-sm mb-2">
-                  <span className="text-white/70">Delta Progress</span>
-                  <span className="text-purple-300/80">{deltaProgress}%</span>
+            </CardContent>
+          </Card>
+
+          {/* Coverage */}
+          <Card className="bg-black/40 backdrop-blur-xl border-white/10">
+            <CardHeader>
+              <CardTitle className="text-white/90 flex items-center">
+                <GitBranch className="h-5 w-5 mr-2 text-cyan-300" />
+                Codebase Coverage
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="flex flex-col items-center">
+                <div className="relative h-48 w-48">
+                  <div className="absolute inset-0 rounded-full" style={{ background: `conic-gradient(#22d3ee ${coverage * 3.6}deg, rgba(255,255,255,0.08) ${coverage * 3.6}deg)` }} />
+                  <div className="absolute inset-3 rounded-full bg-black/70 border border-white/10 flex items-center justify-center">
+                    <div className="text-center">
+                      <div className="text-4xl font-bold text-cyan-300">{coverage}%</div>
+                      <div className="text-white/60 text-xs mt-1">Connected</div>
+                    </div>
+                  </div>
                 </div>
-                <Progress value={deltaProgress} className="bg-white/10 h-2" />
+                <div className="text-white/70 text-sm mt-4">
+                  <span className="font-medium">{connectedRepos}</span> of <span className="font-medium">{totalRepos}</span> repositories connected
+                </div>
+                <div className="flex gap-2 mt-4">
+                  <Button size="sm" variant="dashboard" onClick={() => setActiveTab('github')}>
+                    <ExternalLink className="h-4 w-4 mr-2" /> Manage Repos
+                  </Button>
+                  <Button size="sm" variant="outline" onClick={() => setActiveTab('compliance')}>
+                    <FileText className="h-4 w-4 mr-2" /> View Reports
+                  </Button>
+                </div>
               </div>
-            )}
-          </CardContent>
-        </Card>
+            </CardContent>
+          </Card>
+        </div>
 
-        <Card className="bg-black/40 backdrop-blur-xl border-white/10">
-          <CardHeader>
-            <CardTitle className="text-white/90 flex items-center">
-              <div className="relative p-2 rounded-lg bg-gradient-to-br from-purple-500/10 via-pink-500/5 to-purple-500/10 backdrop-blur-sm border border-purple-500/20 mr-3">
-                <div className="absolute inset-0 rounded-lg bg-gradient-to-br from-white/5 to-transparent" />
-                <Bot className="relative h-5 w-5 text-purple-300" />
-              </div>
-              Autopilot Remediation
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="flex items-center justify-between p-3 rounded-lg bg-green-500/5 border border-green-500/20">
-              <span className="text-white/80">Auto-remediation</span>
-              <div className={`w-12 h-6 rounded-full transition-colors ${autopilotEnabled ? 'bg-green-500/30' : 'bg-gray-500/30'}`}>
-                <div className={`w-5 h-5 rounded-full bg-white/80 transition-transform mt-0.5 ${autopilotEnabled ? 'translate-x-6' : 'translate-x-0.5'}`} />
-              </div>
-            </div>
-            <div className="space-y-2">
-              <div className="flex items-center justify-between text-sm">
-                <span className="text-white/70">Auto-generated PRs</span>
-                <span className="text-green-400/90 font-medium">12 this week</span>
-              </div>
-              <div className="flex items-center justify-between text-sm">
-                <span className="text-white/70">Tickets created</span>
-                <span className="text-blue-400/90 font-medium">8 pending</span>
-              </div>
-              <div className="flex items-center justify-between text-sm">
-                <span className="text-white/70">Config updates</span>
-                <span className="text-purple-400/90 font-medium">3 deployed</span>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
+        {/* Mobile CTAs */}
+        <div className="md:hidden flex gap-2">
+          <Button className="flex-1" variant="dashboard" onClick={startCryptoDiscovery}>
+            <Scan className="h-4 w-4 mr-2" /> Start Discovery
+          </Button>
+          <Button className="flex-1" variant="outline" onClick={() => setActiveTab('github')}>
+            <GitBranch className="h-4 w-4 mr-2" /> Connect Repos
+          </Button>
+        </div>
       </div>
-    </div>
-  )
+    )
+  }
 
   const renderDiscovery = () => (
     <div className="max-w-5xl mx-auto space-y-6">

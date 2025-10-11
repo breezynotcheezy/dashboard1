@@ -1,4 +1,4 @@
-// File: C:\Users\theba\OneDrive\Documents\GitHub\dashboard1\app\layout.tsx
+// File: C:\Users\theba\OneDrive\Documents\GitHub\qhaven-interface\app\layout.tsx
 import * as entry from '../../../app/layout.js'
 import type { ResolvingMetadata, ResolvingViewport } from 'next/dist/lib/metadata/types/metadata-interface.js'
 
